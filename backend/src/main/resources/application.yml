@@ -1,6 +1,21 @@
 spring:
   application:
     name: cineai
+  datasource:
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${POSTGRES_DB:cineai}
+    username: ${POSTGRES_USER:cineai}
+    password: ${POSTGRES_PASSWORD:cineai}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Schema do Flyway quản lý, Hibernate chỉ kiểm tra entity có khớp bảng không
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # Nạp thể loại của nhiều phim trong 1 query (tránh lỗi N+1 khi trả danh sách phim)
+        default_batch_fetch_size: 50
+  flyway:
+    locations: classpath:db/migration
 
 server:
   port: 8080
@@ -10,3 +25,13 @@ management:
     web:
       exposure:
         include: health,info
+
+app:
+  jwt:
+    # Base64 của khoá bí mật >= 256 bit. Bắt buộc đổi khi deploy (biến môi trường JWT_SECRET).
+    secret: ${JWT_SECRET:Y2luZWFpLWRldi1zZWNyZXQta2V5LWRvLW5vdC11c2UtaW4tcHJvZHVjdGlvbiEh}
+    expiration: ${JWT_EXPIRATION:PT24H}
+  admin:
+    # Tài khoản ADMIN được tạo lúc khởi động nếu chưa có (để trống thì bỏ qua)
+    email: ${ADMIN_EMAIL:}
+    password: ${ADMIN_PASSWORD:}
