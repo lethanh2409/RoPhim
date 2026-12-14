@@ -9,6 +9,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
@@ -20,16 +21,23 @@ import com.cineai.catalog.dto.MovieSearchCriteria;
 import com.cineai.common.exception.NotFoundException;
 import com.cineai.common.web.PageResponse;
 import com.cineai.common.web.SlugUtils;
+import com.cineai.storage.StorageCleanupEvent;
+import com.cineai.storage.StorageKeys;
 
 @Service
 public class MovieService {
 
     private final MovieRepository movieRepository;
     private final GenreRepository genreRepository;
+    private final EpisodeRepository episodeRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public MovieService(MovieRepository movieRepository, GenreRepository genreRepository) {
+    public MovieService(MovieRepository movieRepository, GenreRepository genreRepository,
+                        EpisodeRepository episodeRepository, ApplicationEventPublisher eventPublisher) {
         this.movieRepository = movieRepository;
         this.genreRepository = genreRepository;
+        this.episodeRepository = episodeRepository;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +83,11 @@ public class MovieService {
 
     @Transactional
     public void delete(Long id) {
-        movieRepository.delete(getMovie(id));
+        Movie movie = getMovie(id);
+        // DB tự xoá các tập (ON DELETE CASCADE), còn file video trên storage phải dọn riêng
+        episodeRepository.findByMovieIdOrderByEpisodeNumberAsc(id).forEach(episode ->
+                eventPublisher.publishEvent(new StorageCleanupEvent(StorageKeys.episodePrefix(episode.getId()))));
+        movieRepository.delete(movie);
     }
 
     private void applyRequest(Movie movie, MovieRequest request) {

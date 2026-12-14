@@ -18,7 +18,9 @@ Web xem phim kiểu Netflix, không quảng cáo, có tua / tạm dừng / **b�
 | AI | Spring AI, PostgreSQL pgvector |
 | Hạ tầng | PostgreSQL 16, Redis, RabbitMQ, Docker Compose, GitHub Actions |
 | Video | FFmpeg (HLS), Cloudflare R2 / S3, adapter CDN kiểu TikTok |
-| Frontend | Next.js, hls.js |
+| Frontend | Next.js, hls.js (repo riêng) |
+
+Repo này chỉ chứa **backend**. Frontend (Next.js + hls.js) nằm ở một repo riêng và gọi REST API bên dưới.
 
 Chi tiết kiến trúc: [docs/architecture.md](docs/architecture.md)
 
@@ -35,14 +37,13 @@ cineai/
 │       ├── storage/    # StorageProvider + adapters
 │       ├── ai/         # gợi ý, tìm kiếm ngữ nghĩa
 │       └── worker/     # xử lý video bất đồng bộ
-├── frontend/           # Next.js (sẽ khởi tạo sau)
 ├── docs/               # tài liệu kiến trúc
 └── docker-compose.yml  # Postgres (pgvector), Redis, RabbitMQ
 ```
 
 ## Chạy local
 
-Yêu cầu: JDK 21, Docker.
+Yêu cầu: JDK 21, Docker, FFmpeg (`sudo apt install ffmpeg` / `brew install ffmpeg`) để worker cắt video.
 
 ```bash
 cp .env.example .env
@@ -54,14 +55,16 @@ ADMIN_EMAIL=admin@cineai.local ADMIN_PASSWORD=admin123 ./mvnw spring-boot:run
 
 Flyway tự tạo bảng và thêm sẵn 8 thể loại khi app khởi động. Nếu đặt `ADMIN_EMAIL` / `ADMIN_PASSWORD`, app tạo sẵn một tài khoản ADMIN để thêm phim.
 
-Chạy test (cần Docker vì integration test dùng Testcontainers PostgreSQL):
+Mặc định app vừa chạy API vừa chạy worker, video lưu ở `backend/data/storage` và được phục vụ tại `http://localhost:8080/media/...`. Muốn lưu lên Cloudflare R2 thì đặt `STORAGE_TYPE=s3` và các biến `S3_*` (xem `.env.example`).
+
+Chạy test (cần Docker vì integration test dùng Testcontainers PostgreSQL, RabbitMQ, S3Mock; test pipeline video cần thêm FFmpeg, thiếu thì tự bỏ qua):
 
 ```bash
 cd backend
 ./mvnw verify
 ```
 
-## API (Phase 1)
+## API
 
 | Method | Endpoint | Quyền | Mô tả |
 |---|---|---|---|
@@ -72,6 +75,15 @@ cd backend
 | GET | `/api/v1/movies?keyword=&genre=&year=&type=&page=&size=&sort=` | Công khai | Tìm kiếm, lọc, phân trang phim |
 | GET | `/api/v1/movies/{id}`, `/api/v1/movies/slug/{slug}` | Công khai | Chi tiết phim |
 | POST / PUT / DELETE | `/api/v1/movies/**`, `/api/v1/genres/**` | ADMIN | Thêm / sửa / xoá |
+| GET | `/api/v1/movies/{movieId}/episodes`, `/api/v1/episodes/{id}` | Công khai | Danh sách tập, chi tiết tập (kèm `videoStatus`) |
+| POST | `/api/v1/movies/{movieId}/episodes` | ADMIN | Thêm tập |
+| PUT / DELETE | `/api/v1/episodes/{id}` | ADMIN | Sửa / xoá tập (xoá luôn file video) |
+| POST | `/api/v1/episodes/{id}/video` (multipart `file`) | ADMIN | Upload video gốc, trả 202 và cắt HLS ở nền |
+| POST | `/api/v1/episodes/{id}/video/retry` | ADMIN | Cắt lại khi lần trước lỗi |
+| PUT | `/api/v1/episodes/{id}/skip-markers` | ADMIN | Mốc opening / ending (giây) |
+| GET | `/api/v1/episodes/{id}/playback` | Công khai | URL `master.m3u8`, mốc bỏ qua opening, tập kế tiếp, vị trí xem dở (nếu gửi JWT) |
+| PUT | `/api/v1/episodes/{id}/progress` | Đăng nhập | Lưu vị trí đang xem |
+| GET | `/api/v1/users/me/continue-watching` | Đăng nhập | Danh sách "Xem tiếp" |
 
 Gửi token qua header `Authorization: Bearer <accessToken>`. Lỗi trả về theo chuẩn RFC 7807 (`ProblemDetail`), lỗi validate có thêm field `errors`.
 
@@ -83,10 +95,23 @@ curl -X POST localhost:8080/api/v1/movies -H "Authorization: Bearer $TOKEN" -H '
   -d '{"title":"Đất Rừng Phương Nam","releaseYear":2023,"durationMinutes":110,"type":"MOVIE","genreIds":[8]}'
 ```
 
+Upload video và phát thử:
+
+```bash
+# Tạo tập 1 cho phim id=1, upload video
+curl -X POST localhost:8080/api/v1/movies/1/episodes -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' -d '{"episodeNumber":1}'
+curl -X POST localhost:8080/api/v1/episodes/1/video -H "Authorization: Bearer $TOKEN" -F file=@phim.mp4
+
+# Đợi videoStatus = READY rồi lấy link phát (mở bằng VLC, Safari hoặc hls.js)
+curl localhost:8080/api/v1/episodes/1
+curl localhost:8080/api/v1/episodes/1/playback | jq -r .hlsUrl
+```
+
 ## Lộ trình
 
 - [x] Khởi tạo skeleton, CI
 - [x] Phase 1: Catalog + User (JPA, Flyway, JWT)
-- [ ] Phase 2: Upload + transcode HLS (RabbitMQ, FFmpeg), player + skip opening
+- [x] Phase 2: Upload + transcode HLS (RabbitMQ, FFmpeg), API phát video, skip opening, tiến độ xem
 - [ ] Phase 3: AI (gợi ý, tìm kiếm ngữ nghĩa, tự phát hiện opening)
-- [ ] Phase 4: Frontend Next.js, deploy
+- [ ] Phase 4: Frontend Next.js (repo riêng), deploy
