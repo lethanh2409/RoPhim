@@ -21,8 +21,7 @@ node_modules/
 .next/
 dist/
 
-# Media (video gốc, segment HLS sinh ra khi chạy local)
-media/
+# Media (video gốc, segment HLS sinh ra khi chạy local với STORAGE_TYPE=local)
+# Không dùng *.ts (segment HLS) để tránh chặn nhầm file TypeScript nếu có
+data/
 *.mp4
-*.m3u8
-*.ts

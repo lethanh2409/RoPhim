@@ -18,8 +18,9 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 
 /**
  * Phân quyền:
- * - Ai cũng xem được danh sách phim, thể loại; đăng ký / đăng nhập.
- * - Thêm / sửa / xoá phim, thể loại: chỉ ADMIN.
+ * - Ai cũng xem được phim, thể loại, tập, thông tin phát video và file HLS (/media); đăng ký / đăng nhập.
+ * - Lưu tiến độ xem: cần đăng nhập.
+ * - Thêm / sửa / xoá phim, thể loại, tập, upload video: chỉ ADMIN.
  * - Các API còn lại: cần đăng nhập.
  */
 @Configuration
@@ -41,8 +42,11 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/api/v1/ping", "/actuator/health", "/error").permitAll()
                         .requestMatchers("/api/v1/auth/**").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/v1/movies/**", "/api/v1/genres/**").permitAll()
-                        .requestMatchers("/api/v1/movies/**", "/api/v1/genres/**").hasRole("ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/movies/**", "/api/v1/genres/**",
+                                "/api/v1/episodes/**", "/media/**").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/episodes/*/progress").authenticated()
+                        .requestMatchers("/api/v1/movies/**", "/api/v1/genres/**", "/api/v1/episodes/**")
+                        .hasRole("ADMIN")
                         .anyRequest().authenticated())
                 // Chưa đăng nhập -> 401 (mặc định Spring trả 403)
                 .exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
