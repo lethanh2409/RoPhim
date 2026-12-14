@@ -1,4 +1,4 @@
-# CineAI 🎬
+# RoPhim (CineAI) 🎬
 
 Web xem phim kiểu Netflix, không quảng cáo, có tua / tạm dừng / **bỏ qua opening**, video được cắt thành HLS và lưu trên CDN, tích hợp nhiều tính năng AI. Dự án cá nhân để học và làm portfolio **Java Backend (Junior)**.
 
