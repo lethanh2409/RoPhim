@@ -48,14 +48,45 @@ Yêu cầu: JDK 21, Docker.
 cp .env.example .env
 docker compose up -d
 cd backend
-./mvnw spring-boot:run
+ADMIN_EMAIL=admin@cineai.local ADMIN_PASSWORD=admin123 ./mvnw spring-boot:run
 # kiểm tra: curl http://localhost:8080/api/v1/ping
+```
+
+Flyway tự tạo bảng và thêm sẵn 8 thể loại khi app khởi động. Nếu đặt `ADMIN_EMAIL` / `ADMIN_PASSWORD`, app tạo sẵn một tài khoản ADMIN để thêm phim.
+
+Chạy test (cần Docker vì integration test dùng Testcontainers PostgreSQL):
+
+```bash
+cd backend
+./mvnw verify
+```
+
+## API (Phase 1)
+
+| Method | Endpoint | Quyền | Mô tả |
+|---|---|---|---|
+| POST | `/api/v1/auth/register` | Công khai | Đăng ký, trả về JWT |
+| POST | `/api/v1/auth/login` | Công khai | Đăng nhập, trả về JWT |
+| GET | `/api/v1/users/me` | Đăng nhập | Thông tin tài khoản hiện tại |
+| GET | `/api/v1/genres` | Công khai | Danh sách thể loại |
+| GET | `/api/v1/movies?keyword=&genre=&year=&type=&page=&size=&sort=` | Công khai | Tìm kiếm, lọc, phân trang phim |
+| GET | `/api/v1/movies/{id}`, `/api/v1/movies/slug/{slug}` | Công khai | Chi tiết phim |
+| POST / PUT / DELETE | `/api/v1/movies/**`, `/api/v1/genres/**` | ADMIN | Thêm / sửa / xoá |
+
+Gửi token qua header `Authorization: Bearer <accessToken>`. Lỗi trả về theo chuẩn RFC 7807 (`ProblemDetail`), lỗi validate có thêm field `errors`.
+
+```bash
+TOKEN=$(curl -s -X POST localhost:8080/api/v1/auth/login -H 'Content-Type: application/json' \
+  -d '{"email":"admin@cineai.local","password":"admin123"}' | jq -r .accessToken)
+
+curl -X POST localhost:8080/api/v1/movies -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+  -d '{"title":"Đất Rừng Phương Nam","releaseYear":2023,"durationMinutes":110,"type":"MOVIE","genreIds":[8]}'
 ```
 
 ## Lộ trình
 
 - [x] Khởi tạo skeleton, CI
-- [ ] Phase 1: Catalog + User (JPA, Flyway, JWT)
+- [x] Phase 1: Catalog + User (JPA, Flyway, JWT)
 - [ ] Phase 2: Upload + transcode HLS (RabbitMQ, FFmpeg), player + skip opening
 - [ ] Phase 3: AI (gợi ý, tìm kiếm ngữ nghĩa, tự phát hiện opening)
 - [ ] Phase 4: Frontend Next.js, deploy
